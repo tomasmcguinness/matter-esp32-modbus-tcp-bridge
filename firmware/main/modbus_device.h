@@ -20,6 +20,7 @@ struct RegisterSpec {
 
 struct RegisterReading {
     uint16_t address;
+    bool     input; // true = input register (FC4), false = holding (FC3)
     uint16_t value;
 };
 

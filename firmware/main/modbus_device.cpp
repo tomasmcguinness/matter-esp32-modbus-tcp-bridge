@@ -94,6 +94,7 @@ static void read_group(ModbusDevice *self, const std::vector<RegisterSpec> &spec
         if (s.input != input) continue;
         RegisterReading r;
         r.address = s.address;
+        r.input   = s.input;
         r.value   = buf[s.address - min_addr];
         out.push_back(r);
     }

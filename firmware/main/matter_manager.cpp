@@ -39,12 +39,14 @@ static void parse_endpoint_mappings(cJSON *ep_json, size_t endpoint_idx,
     cJSON *m = nullptr;
     cJSON_ArrayForEach(m, ms)
     {
+        cJSON *func = cJSON_GetObjectItemCaseSensitive(m, "function");
         cJSON *addr = cJSON_GetObjectItemCaseSensitive(m, "address");
         cJSON *cluster = cJSON_GetObjectItemCaseSensitive(m, "cluster");
         cJSON *attr = cJSON_GetObjectItemCaseSensitive(m, "attribute");
-        if (cJSON_IsNumber(addr) && cJSON_IsNumber(cluster) && cJSON_IsNumber(attr))
+        if (cJSON_IsNumber(func) && cJSON_IsNumber(addr) && cJSON_IsNumber(cluster) && cJSON_IsNumber(attr))
         {
             out.push_back({(uint16_t)addr->valueint,
+                           func->valueint == 4,
                            (uint32_t)cluster->valueint,
                            (uint32_t)attr->valueint,
                            endpoint_idx});
@@ -580,7 +582,7 @@ void MatterManager::on_readings(const char *id, const std::vector<RegisterReadin
     {
         for (const auto &m : it->mappings)
         {
-            if (m.reg_address == r.address && m.endpoint_idx < it->endpoints.size())
+            if (m.reg_address == r.address && m.input == r.input && m.endpoint_idx < it->endpoints.size())
             {
                 IMatterDevice *dev = it->endpoints[m.endpoint_idx].matter_dev;
                 if (dev)

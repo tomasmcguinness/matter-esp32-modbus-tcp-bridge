@@ -29,6 +29,7 @@ public:
     // endpoint_idx 0 = root, 1..N = parts in order
     struct AttributeMapping {
         uint16_t reg_address;
+        bool     input; // true = input register (FC4), false = holding (FC3)
         uint32_t cluster_id;
         uint32_t attribute_id;
         size_t   endpoint_idx;
