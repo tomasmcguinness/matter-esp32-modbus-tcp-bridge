@@ -67,17 +67,60 @@ static const Structs::MeasurementAccuracyStruct::Type kAccuracies[] = {
     },
 };
 
+// AC endpoints meter mains circuits: allow for three 120 A clamps summed on one endpoint.
+static const Structs::MeasurementAccuracyRangeStruct::Type kAcCurrentRanges[] = {{
+    .rangeMin       = 0,
+    .rangeMax       = 400'000,
+    .percentMax     = chip::MakeOptional(static_cast<chip::Percent100ths>(1000)),
+    .percentMin     = chip::MakeOptional(static_cast<chip::Percent100ths>(100)),
+    .percentTypical = chip::MakeOptional(static_cast<chip::Percent100ths>(500)),
+}};
+
+static const Structs::MeasurementAccuracyRangeStruct::Type kAcPowerRanges[] = {{
+    .rangeMin       = -100'000'000,
+    .rangeMax       = 100'000'000,
+    .percentMax     = chip::MakeOptional(static_cast<chip::Percent100ths>(1000)),
+    .percentMin     = chip::MakeOptional(static_cast<chip::Percent100ths>(100)),
+    .percentTypical = chip::MakeOptional(static_cast<chip::Percent100ths>(500)),
+}};
+
+static const Structs::MeasurementAccuracyStruct::Type kAcAccuracies[] = {
+    {
+        .measurementType  = MeasurementTypeEnum::kVoltage,
+        .measured         = true,
+        .minMeasuredValue = 0,
+        .maxMeasuredValue = 1'000'000,
+        .accuracyRanges   = chip::app::DataModel::List<const Structs::MeasurementAccuracyRangeStruct::Type>(kVoltageRanges),
+    },
+    {
+        .measurementType  = MeasurementTypeEnum::kActiveCurrent,
+        .measured         = true,
+        .minMeasuredValue = 0,
+        .maxMeasuredValue = 400'000,
+        .accuracyRanges   = chip::app::DataModel::List<const Structs::MeasurementAccuracyRangeStruct::Type>(kAcCurrentRanges),
+    },
+    {
+        .measurementType  = MeasurementTypeEnum::kActivePower,
+        .measured         = true,
+        .minMeasuredValue = -100'000'000,
+        .maxMeasuredValue = 100'000'000,
+        .accuracyRanges   = chip::app::DataModel::List<const Structs::MeasurementAccuracyRangeStruct::Type>(kAcPowerRanges),
+    },
+};
+
+static_assert(MATTER_ARRAY_SIZE(kAcAccuracies) == MATTER_ARRAY_SIZE(kAccuracies));
+
 CHIP_ERROR ElectricalSensorDevice::GetAccuracyByIndex(uint8_t index,
     Structs::MeasurementAccuracyStruct::Type &accuracy)
 {
     if (index >= MATTER_ARRAY_SIZE(kAccuracies))
         return CHIP_ERROR_PROVIDER_LIST_EXHAUSTED;
-    accuracy = kAccuracies[index];
+    accuracy = m_ac ? kAcAccuracies[index] : kAccuracies[index];
     return CHIP_NO_ERROR;
 }
 
-ElectricalSensorDevice::ElectricalSensorDevice(esp_matter::endpoint_t *ep, const device_config_t &config)
-    : m_endpoint_id(0)
+ElectricalSensorDevice::ElectricalSensorDevice(esp_matter::endpoint_t *ep, const device_config_t &config, bool ac)
+    : m_endpoint_id(0), m_ac(ac)
 {
     if (!ep)
     {
@@ -93,7 +136,7 @@ ElectricalSensorDevice::ElectricalSensorDevice(esp_matter::endpoint_t *ep, const
 
     m_epm_instance = new Instance(
         ep_id, *this,
-        chip::BitMask<Feature>(Feature::kDirectCurrent),
+        chip::BitMask<Feature>(ac ? Feature::kAlternatingCurrent : Feature::kDirectCurrent),
         optional_attrs);
     m_epm_instance->Init();
 
@@ -112,7 +155,12 @@ ElectricalSensorDevice::~ElectricalSensorDevice()
 void ElectricalSensorDevice::set_voltage(uint16_t raw_value)
 {
     // 0.1 V units → millivolts
-    auto mv = chip::app::DataModel::MakeNullable(static_cast<int64_t>(raw_value) * 100);
+    set_voltage_mv(static_cast<int64_t>(raw_value) * 100);
+}
+
+void ElectricalSensorDevice::set_voltage_mv(int64_t value)
+{
+    auto mv = chip::app::DataModel::MakeNullable(value);
     if (m_voltage == mv) return;
     m_voltage = mv;
     chip::DeviceLayer::PlatformMgr().ScheduleWork(
@@ -128,7 +176,12 @@ void ElectricalSensorDevice::set_voltage(uint16_t raw_value)
 void ElectricalSensorDevice::set_active_current(int16_t raw_value)
 {
     // 0.1 A units → milliamps
-    auto ma = chip::app::DataModel::MakeNullable(static_cast<int64_t>(raw_value) * 100);
+    set_active_current_ma(static_cast<int64_t>(raw_value) * 100);
+}
+
+void ElectricalSensorDevice::set_active_current_ma(int64_t value)
+{
+    auto ma = chip::app::DataModel::MakeNullable(value);
     if (m_active_current == ma) return;
     m_active_current = ma;
     chip::DeviceLayer::PlatformMgr().ScheduleWork(
@@ -144,7 +197,12 @@ void ElectricalSensorDevice::set_active_current(int16_t raw_value)
 void ElectricalSensorDevice::set_active_power(int16_t raw_value)
 {
     // W units → milliwatts
-    auto mw = chip::app::DataModel::MakeNullable(static_cast<int64_t>(raw_value) * 1000);
+    set_active_power_mw(static_cast<int64_t>(raw_value) * 1000);
+}
+
+void ElectricalSensorDevice::set_active_power_mw(int64_t value)
+{
+    auto mw = chip::app::DataModel::MakeNullable(value);
     if (m_active_power == mw) return;
     m_active_power = mw;
     chip::DeviceLayer::PlatformMgr().ScheduleWork(
@@ -216,4 +274,17 @@ void ElectricalSensorDevice::set_raw(uint32_t cluster_id, uint32_t attribute_id,
         if (attribute_id == PowerSource::Attributes::BatPercentRemaining::Id)
             set_bat_percent_remaining(raw_value);
     }
+}
+
+void ElectricalSensorDevice::set_value(uint32_t cluster_id, uint32_t attribute_id, int64_t value)
+{
+    if (cluster_id != ElectricalPowerMeasurement::Id)
+        return;
+
+    if (attribute_id == Attributes::Voltage::Id)
+        set_voltage_mv(value);
+    else if (attribute_id == Attributes::ActiveCurrent::Id)
+        set_active_current_ma(value);
+    else if (attribute_id == Attributes::ActivePower::Id)
+        set_active_power_mw(value);
 }

@@ -19,6 +19,29 @@ idf.py build flash monitor
 
 Once flashed and connected with an Ethernet cable, you can open http://modbus-adapter.local in your browser.
 
+## Supported devices
+
+| Device | Mapping |
+| --- | --- |
+| Solax X1-G4 | `Load sample` in the Add Device page |
+| Shelly Pro 3EM (SPEM-003CEBEU), triphase profile | `Load Shelly Pro 3EM` in the Add Device page ([JSON](firmware/html_app/src/presets/shelly-pro-3em.json)) |
+
+For the Shelly, enable Modbus in its settings and use port `502`, unit ID `1`. It is exposed as an Electrical Sensor carrying the total current and power, with one part per phase (voltage, current, power). Remove the parts for phases you don't use.
+
+The preset reads these input registers (FC04). Each value is a 32-bit float over two registers, low word first (`float32le`).
+
+| | Voltage (V) | Current (A) | Active power (W) |
+| --- | --- | --- | --- |
+| Total | – | 1011-1012 | 1013-1014 |
+| Phase A | 1020-1021 | 1022-1023 | 1024-1025 |
+| Phase B | 1040-1041 | 1042-1043 | 1044-1045 |
+| Phase C | 1060-1061 | 1062-1063 | 1064-1065 |
+
+### Optional mapping fields
+
+- `type` on a mapping: `float32le` (low word first) or `float32be` (high word first) reads a 32-bit float in V, A or W from `address` and `address + 1`. Without it, a single 16-bit register is read.
+- `powerMode` on an endpoint or part: `"ac"` for an Electrical Sensor that measures mains power. The default is DC.
+
 ## Setup
 
 One the web page opens, visit teh `Modbus Devices` tab.

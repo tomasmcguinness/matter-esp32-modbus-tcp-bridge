@@ -112,7 +112,12 @@ SolarPowerDevice::~SolarPowerDevice()
 void SolarPowerDevice::set_voltage(uint16_t raw_value)
 {
     // Solax reports voltage in 0.1V units; Matter expects millivolts
-    auto mv = chip::app::DataModel::MakeNullable(static_cast<int64_t>(raw_value) * 100);
+    set_voltage_mv(static_cast<int64_t>(raw_value) * 100);
+}
+
+void SolarPowerDevice::set_voltage_mv(int64_t value)
+{
+    auto mv = chip::app::DataModel::MakeNullable(value);
     if (m_voltage == mv)
         return;
     m_voltage = mv;
@@ -130,7 +135,12 @@ void SolarPowerDevice::set_voltage(uint16_t raw_value)
 void SolarPowerDevice::set_active_current(int16_t raw_value)
 {
     // Solax reports current in 0.1A units (signed); Matter expects milliamps
-    auto ma = chip::app::DataModel::MakeNullable(static_cast<int64_t>(raw_value) * 100);
+    set_active_current_ma(static_cast<int64_t>(raw_value) * 100);
+}
+
+void SolarPowerDevice::set_active_current_ma(int64_t value)
+{
+    auto ma = chip::app::DataModel::MakeNullable(value);
     if (m_active_current == ma)
         return;
     m_active_current = ma;
@@ -148,7 +158,12 @@ void SolarPowerDevice::set_active_current(int16_t raw_value)
 void SolarPowerDevice::set_active_power(int16_t raw_value)
 {
     // Solax reports power in W (signed); Matter expects milliwatts
-    auto mw = chip::app::DataModel::MakeNullable(static_cast<int64_t>(raw_value) * 1000);
+    set_active_power_mw(static_cast<int64_t>(raw_value) * 1000);
+}
+
+void SolarPowerDevice::set_active_power_mw(int64_t value)
+{
+    auto mw = chip::app::DataModel::MakeNullable(value);
     if (m_active_power == mw)
         return;
     m_active_power = mw;
@@ -193,4 +208,17 @@ bool SolarPowerDevice::get_raw(uint32_t cluster_id, uint32_t attribute_id, int64
     }
 
     return false;
+}
+
+void SolarPowerDevice::set_value(uint32_t cluster_id, uint32_t attribute_id, int64_t value)
+{
+    if (cluster_id != ElectricalPowerMeasurement::Id)
+        return;
+
+    if (attribute_id == Attributes::Voltage::Id)
+        set_voltage_mv(value);
+    else if (attribute_id == Attributes::ActiveCurrent::Id)
+        set_active_current_ma(value);
+    else if (attribute_id == Attributes::ActivePower::Id)
+        set_active_power_mw(value);
 }

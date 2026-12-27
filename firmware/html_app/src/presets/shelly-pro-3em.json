@@ -1,0 +1,45 @@
+{
+  "endpoints": [
+    {
+      "description": "Shelly Pro 3EM - Total",
+      "deviceTypes": [1296],
+      "powerMode": "ac",
+      "mappings": [
+        { "function": 4, "address": 1011, "type": "float32le", "cluster": 144, "attribute": 5 },
+        { "function": 4, "address": 1013, "type": "float32le", "cluster": 144, "attribute": 8 }
+      ],
+      "parts": [
+        {
+          "description": "Phase A",
+          "deviceTypes": [1296],
+          "powerMode": "ac",
+          "mappings": [
+            { "function": 4, "address": 1020, "type": "float32le", "cluster": 144, "attribute": 4 },
+            { "function": 4, "address": 1022, "type": "float32le", "cluster": 144, "attribute": 5 },
+            { "function": 4, "address": 1024, "type": "float32le", "cluster": 144, "attribute": 8 }
+          ]
+        },
+        {
+          "description": "Phase B",
+          "deviceTypes": [1296],
+          "powerMode": "ac",
+          "mappings": [
+            { "function": 4, "address": 1040, "type": "float32le", "cluster": 144, "attribute": 4 },
+            { "function": 4, "address": 1042, "type": "float32le", "cluster": 144, "attribute": 5 },
+            { "function": 4, "address": 1044, "type": "float32le", "cluster": 144, "attribute": 8 }
+          ]
+        },
+        {
+          "description": "Phase C",
+          "deviceTypes": [1296],
+          "powerMode": "ac",
+          "mappings": [
+            { "function": 4, "address": 1060, "type": "float32le", "cluster": 144, "attribute": 4 },
+            { "function": 4, "address": 1062, "type": "float32le", "cluster": 144, "attribute": 5 },
+            { "function": 4, "address": 1064, "type": "float32le", "cluster": 144, "attribute": 8 }
+          ]
+        }
+      ]
+    }
+  ]
+}

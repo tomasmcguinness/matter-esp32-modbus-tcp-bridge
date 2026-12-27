@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
+import shellyPro3em from './presets/shelly-pro-3em.json'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -8,6 +9,7 @@ import { useNavigate } from 'react-router'
 type Mapping = {
   function: number
   address: number
+  type?: string // 'float32le' | 'float32be'; omitted = one 16-bit register
   cluster: number
   attribute: number
 }
@@ -53,6 +55,24 @@ const DEVICE_TYPE_NAMES: Record<number, string> = {
 
 const hex = (n: number, w = 4) => '0x' + (n >>> 0).toString(16).toUpperCase().padStart(w, '0')
 const regKey = (m: { function: number; address: number }) => `${m.function}:${m.address}`
+
+const isFloat = (m: Mapping) => m.type === 'float32le' || m.type === 'float32be'
+
+// Value of a mapping from the registers read so far. Floats are decoded the same way
+// as the firmware (register_format.h): V/A/W → Matter milli-units.
+function mappingValue(m: Mapping, values: Record<string, number>): number | undefined {
+  const first = values[regKey(m)]
+  if (!isFloat(m)) return first
+  const second = values[regKey({ function: m.function, address: m.address + 1 })]
+  if (first == null || second == null) return undefined
+  const view = new DataView(new ArrayBuffer(4))
+  view.setUint16(0, m.type === 'float32le' ? second : first)
+  view.setUint16(2, m.type === 'float32le' ? first : second)
+  const f = view.getFloat32(0)
+  return Number.isFinite(f) ? Math.round(f * 1000) : undefined
+}
+
+const SHELLY_PRO_3EM_STRUCTURE = JSON.stringify(shellyPro3em, null, 2)
 
 const SAMPLE_STRUCTURE = JSON.stringify(
   {
@@ -191,10 +211,13 @@ function AddDevice() {
     const registers: { function: number; address: number }[] = []
     const collect = (mappings: Mapping[]) => {
       for (const m of mappings) {
-        const k = regKey(m)
-        if (seen.has(k)) continue
-        seen.add(k)
-        registers.push({ function: m.function, address: m.address })
+        const addresses = isFloat(m) ? [m.address, m.address + 1] : [m.address]
+        for (const address of addresses) {
+          const k = regKey({ function: m.function, address })
+          if (seen.has(k)) continue
+          seen.add(k)
+          registers.push({ function: m.function, address })
+        }
       }
     }
     for (const ep of parsed.endpoints) {
@@ -322,6 +345,12 @@ function AddDevice() {
           <Card>
             <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, marginBottom: 4 }}>
               <div style={{ fontSize: 15, fontWeight: 700 }}>Mapping configuration</div>
+              <button
+                onClick={() => setJsonText(SHELLY_PRO_3EM_STRUCTURE)}
+                style={{ marginLeft: 'auto', border: 'none', background: 'none', color: '#0d6efd', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', padding: 0 }}
+              >
+                Load Shelly Pro 3EM
+              </button>
               <button
                 onClick={() => setJsonText(SAMPLE_STRUCTURE)}
                 style={{ border: 'none', background: 'none', color: '#0d6efd', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', padding: 0 }}
@@ -596,7 +625,7 @@ function PartCard({ part, values }: { part: Part; values: Record<string, number>
 
 function MappingRow({ mapping, values, small }: { mapping: Mapping; values: Record<string, number>; small?: boolean }) {
   const meta = ATTRIBUTE_META[mapping.cluster]?.[mapping.attribute]
-  const raw = values[regKey(mapping)]
+  const raw = mappingValue(mapping, values)
   const has = raw != null
   const label = meta?.label ?? `attr ${hex(mapping.attribute)}`
 
@@ -659,7 +688,7 @@ function MappingRow({ mapping, values, small }: { mapping: Mapping; values: Reco
               {meta ? meta.format(raw) : String(raw)}
               <span style={{ fontSize: 11, fontWeight: 500, color: '#9a9b9e', marginLeft: 2 }}>{meta?.unit}</span>
             </div>
-            <div style={{ fontFamily: 'monospace', fontSize: 10.5, color: '#a4a5a8', marginTop: 1 }}>raw {raw.toLocaleString()}</div>
+            <div style={{ fontFamily: 'monospace', fontSize: 10.5, color: '#a4a5a8', marginTop: 1 }}>{isFloat(mapping) ? mapping.type : `raw ${raw.toLocaleString()}`}</div>
           </>
         ) : (
           <span style={{ fontFamily: 'monospace', fontSize: 14, color: '#cfcfca' }}>—</span>

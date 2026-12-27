@@ -47,7 +47,9 @@ static void parse_endpoint_mappings(cJSON *ep_json, size_t endpoint_idx,
             out.push_back({(uint16_t)addr->valueint,
                            (uint32_t)cluster->valueint,
                            (uint32_t)attr->valueint,
-                           endpoint_idx});
+                           endpoint_idx,
+                           register_format_from_string(cJSON_GetStringValue(
+                               cJSON_GetObjectItemCaseSensitive(m, "type")))});
         }
     }
 }
@@ -83,6 +85,13 @@ MatterManager::parse_all_mappings(const char *json)
     }
     cJSON_Delete(root);
     return out;
+}
+
+// Optional "powerMode": "ac" on an endpoint; anything else keeps the DC default.
+static bool is_ac_endpoint(cJSON *ep_json)
+{
+    const char *mode = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(ep_json, "powerMode"));
+    return mode && strcmp(mode, "ac") == 0;
 }
 
 static uint16_t get_stored_root_ep_id(const char *json)
@@ -256,7 +265,8 @@ esp_err_t MatterManager::device_type_callback(esp_matter::endpoint_t *ep,
 // endpoint's Matter device type. Keep this in sync with add_device_clusters above.
 static IMatterDevice *make_matter_dev(uint32_t device_type_id,
                                       esp_matter::endpoint_t *ep,
-                                      const device_config_t &config)
+                                      const device_config_t &config,
+                                      bool ac)
 {
     switch (device_type_id)
     {
@@ -266,7 +276,7 @@ static IMatterDevice *make_matter_dev(uint32_t device_type_id,
     default:
         // ElectricalSensorDevice handles the EPM cluster (voltage/current/power) and, when the
         // endpoint is also composed with a Power Source device type, the PowerSource state of charge.
-        return new ElectricalSensorDevice(ep, config);
+        return new ElectricalSensorDevice(ep, config, ac);
     }
 }
 
@@ -379,6 +389,8 @@ esp_err_t MatterManager::create_matter_device(const device_config_t &config)
     // All device types declared for each part (a part may compose several, e.g. Electrical Sensor
     // + Power Source for a battery). Index 0 is the primary type used to pick the device wrapper.
     std::vector<std::vector<uint32_t>> part_device_types;
+    bool root_ac = false;
+    std::vector<bool> part_ac;
 
     {
         cJSON *js = cJSON_Parse(config.matter_structure_json);
@@ -388,6 +400,8 @@ esp_err_t MatterManager::create_matter_device(const device_config_t &config)
             cJSON *ep0 = cJSON_IsArray(endpoints) ? cJSON_GetArrayItem(endpoints, 0) : nullptr;
             if (ep0)
             {
+                root_ac = is_ac_endpoint(ep0);
+
                 cJSON *dts = cJSON_GetObjectItemCaseSensitive(ep0, "deviceTypes");
                 cJSON *dt0 = cJSON_IsArray(dts) ? cJSON_GetArrayItem(dts, 0) : nullptr;
                 if (dt0 && cJSON_IsNumber(dt0))
@@ -414,6 +428,7 @@ esp_err_t MatterManager::create_matter_device(const device_config_t &config)
                         if (types.empty())
                             types.push_back(ESP_MATTER_ELECTRICAL_SENSOR_DEVICE_TYPE_ID);
                         part_device_types.push_back(std::move(types));
+                        part_ac.push_back(is_ac_endpoint(part));
                     }
                 }
             }
@@ -507,11 +522,11 @@ esp_err_t MatterManager::create_matter_device(const device_config_t &config)
     // Create our internal devices that contain the Matter delegates etc., dispatching on the
     // device type declared in the matter_structure for each endpoint.
     //
-    root_entry.matter_dev = make_matter_dev(root_device_type, root_entry.endpoint, config);
+    root_entry.matter_dev = make_matter_dev(root_device_type, root_entry.endpoint, config, root_ac);
     for (size_t i = 0; i < part_entries.size(); i++)
     {
         if (part_entries[i].endpoint)
-            part_entries[i].matter_dev = make_matter_dev(part_device_types[i].front(), part_entries[i].endpoint, config);
+            part_entries[i].matter_dev = make_matter_dev(part_device_types[i].front(), part_entries[i].endpoint, config, part_ac[i]);
     }
 
     // We need to store all the endpoints and mappings together so we can route readings updates properly.
@@ -583,8 +598,21 @@ void MatterManager::on_readings(const char *id, const std::vector<RegisterReadin
             if (m.reg_address == r.address && m.endpoint_idx < it->endpoints.size())
             {
                 IMatterDevice *dev = it->endpoints[m.endpoint_idx].matter_dev;
-                if (dev)
+                if (!dev)
+                    continue;
+
+                if (m.format == RegisterFormat::Raw16)
+                {
                     dev->set_raw(m.cluster_id, m.attribute_id, r.value);
+                    continue;
+                }
+
+                // 32-bit value: pair this register with the one that follows it.
+                auto next = std::find_if(readings.begin(), readings.end(), [&r](const RegisterReading &o)
+                                         { return o.address == (uint16_t)(r.address + 1); });
+                int64_t value = 0;
+                if (next != readings.end() && decode_float32_milli(m.format, r.value, next->value, value))
+                    dev->set_value(m.cluster_id, m.attribute_id, value);
             }
         }
     }

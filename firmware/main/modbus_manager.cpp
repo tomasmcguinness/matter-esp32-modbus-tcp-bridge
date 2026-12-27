@@ -1,4 +1,5 @@
 #include "modbus_manager.h"
+#include "register_format.h"
 
 #include <algorithm>
 #include <stdlib.h>
@@ -21,7 +22,14 @@ static void collect_regs_from_endpoint(cJSON *ep, std::vector<RegisterSpec> &reg
         cJSON *func = cJSON_GetObjectItemCaseSensitive(m, "function");
         cJSON *addr = cJSON_GetObjectItemCaseSensitive(m, "address");
         if (!cJSON_IsNumber(func) || !cJSON_IsNumber(addr)) continue;
-        regs.push_back({(uint16_t)addr->valueint, func->valueint == 4});
+        const uint16_t address = (uint16_t)addr->valueint;
+        const bool     input   = func->valueint == 4;
+        regs.push_back({address, input});
+
+        // 32-bit values also need the following register.
+        cJSON *type = cJSON_GetObjectItemCaseSensitive(m, "type");
+        if (register_format_from_string(cJSON_GetStringValue(type)) != RegisterFormat::Raw16)
+            regs.push_back({(uint16_t)(address + 1), input});
     }
 }
 

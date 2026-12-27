@@ -8,6 +8,7 @@
 #include "solar_power_device.h"
 #include "electrical_sensor_device.h"
 #include "device_readings.h"
+#include "register_format.h"
 #include <esp_matter_bridge.h>
 
 class MatterManager {
@@ -32,6 +33,7 @@ public:
         uint32_t cluster_id;
         uint32_t attribute_id;
         size_t   endpoint_idx;
+        RegisterFormat format;
     };
 
     struct EndpointEntry {
